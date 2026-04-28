@@ -1,0 +1,2672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Synaptic Grid | Health Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #020202;
+      --panel: rgba(10, 10, 10, 0.76);
+      --panel-strong: rgba(14, 14, 14, 0.92);
+      --line: rgba(255, 255, 255, 0.12);
+      --line-strong: rgba(255, 255, 255, 0.24);
+      --white: #f5f5ef;
+      --muted: rgba(245, 245, 239, 0.64);
+      --cream: #ddd5c0;
+      --lime: #a8ff3e;
+      --lime-soft: rgba(168, 255, 62, 0.18);
+      --danger: #ff7e63;
+      --amber: #ffe08a;
+      --shadow: 0 22px 80px rgba(0, 0, 0, 0.4);
+      --cut: polygon(0 18px, 18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      height: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100%;
+      font-family: "Space Mono", monospace;
+      background: var(--bg);
+      color: var(--white);
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    .scene {
+      position: relative;
+      min-height: 100vh;
+      overflow: hidden;
+      isolation: isolate;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 36%),
+        radial-gradient(circle at top left, rgba(168, 255, 62, 0.08), transparent 34%),
+        linear-gradient(180deg, #030303, #000000 66%);
+    }
+
+    .dot-field {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+    }
+
+    .scanlines,
+    .vignette,
+    .grid-overlay,
+    .pointer-glow {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .scanlines {
+      z-index: 2;
+      background:
+        linear-gradient(rgba(255, 255, 255, 0.03) 50%, transparent 50%),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0));
+      background-size: 100% 4px, 100% 100%;
+      opacity: 0.18;
+      mix-blend-mode: screen;
+    }
+
+    .grid-overlay {
+      z-index: 2;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 56px 56px;
+      opacity: 0.25;
+    }
+
+    .vignette {
+      z-index: 2;
+      background:
+        linear-gradient(to right, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.18) 42%, rgba(0, 0, 0, 0.64)),
+        linear-gradient(to top, rgba(0, 0, 0, 0.66), transparent 48%);
+    }
+
+    .pointer-glow {
+      z-index: 2;
+      opacity: 0;
+      transition: opacity 180ms ease;
+      background:
+        radial-gradient(circle 240px at var(--glow-x, -999px) var(--glow-y, -999px),
+          rgba(18, 15, 23, 0.4),
+          rgba(168, 255, 62, 0.06) 34%,
+          transparent 70%);
+      mix-blend-mode: screen;
+    }
+
+    .frame {
+      position: absolute;
+      inset: 20px;
+      z-index: 3;
+      border: 1px solid var(--line);
+      clip-path: polygon(0 34px, 34px 0, 100% 0, 100% calc(100% - 34px), calc(100% - 34px) 100%, 0 100%);
+      pointer-events: none;
+    }
+
+    .corner {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .corner.tl {
+      top: 20px;
+      left: 20px;
+      transform: translate(34px, 2px);
+      border-top: 2px solid rgba(255, 255, 255, 0.68);
+      border-left: 2px solid rgba(255, 255, 255, 0.68);
+    }
+
+    .corner.tr {
+      top: 20px;
+      right: 20px;
+      transform: translate(-2px, 2px);
+      border-top: 2px solid rgba(255, 255, 255, 0.68);
+      border-right: 2px solid rgba(255, 255, 255, 0.68);
+    }
+
+    .corner.bl {
+      bottom: 20px;
+      left: 20px;
+      transform: translate(2px, -2px);
+      border-bottom: 2px solid rgba(255, 255, 255, 0.68);
+      border-left: 2px solid rgba(255, 255, 255, 0.68);
+    }
+
+    .corner.br {
+      right: 20px;
+      bottom: 20px;
+      transform: translate(-34px, -2px);
+      border-right: 2px solid rgba(255, 255, 255, 0.68);
+      border-bottom: 2px solid rgba(255, 255, 255, 0.68);
+    }
+
+    .app {
+      position: relative;
+      z-index: 4;
+      min-height: 100vh;
+      padding: 52px 64px 44px;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 24px;
+    }
+
+    .topbar,
+    .topbar-left,
+    .topbar-right,
+    .wave-pill,
+    .brand-lockup,
+    .footer-line,
+    .workspace-bar,
+    .workspace-tools,
+    .section-header,
+    .stats-rack {
+      display: flex;
+      align-items: center;
+    }
+
+    .topbar {
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .topbar-left,
+    .topbar-right,
+    .workspace-tools {
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .wave-pill,
+    .status-chip,
+    .meta-chip,
+    .mini-button,
+    .action-button,
+    .menu-item,
+    .search-shell,
+    .icon-button {
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(0, 0, 0, 0.34);
+      backdrop-filter: blur(12px);
+    }
+
+    .wave-pill {
+      gap: 12px;
+      padding: 8px 14px;
+      color: var(--lime);
+      clip-path: var(--cut);
+    }
+
+    .wave-pill svg path {
+      animation: dash 2.8s linear infinite;
+    }
+
+    @keyframes dash {
+      from {
+        stroke-dashoffset: 0;
+      }
+      to {
+        stroke-dashoffset: -60;
+      }
+    }
+
+    .compass {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .compass svg {
+      animation: rotate 12s linear infinite;
+    }
+
+    @keyframes rotate {
+      from {
+        transform: rotate(0deg);
+      }
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .brand-name,
+    .panel-title,
+    .page-title,
+    .hero-title,
+    .metric-value,
+    .ring-value,
+    .stat-number,
+    .claim-value,
+    .tile-number,
+    .signal-score,
+    .modal-title {
+      font-family: "Bebas Neue", sans-serif;
+      letter-spacing: 0.05em;
+      line-height: 0.9;
+    }
+
+    .brand-name {
+      font-size: 1.3rem;
+      color: var(--white);
+    }
+
+    .brand-sub,
+    .sidebar-label,
+    .hero-kicker,
+    .eyebrow,
+    .section-copy,
+    .metric-label,
+    .panel-caption,
+    .workspace-crumb,
+    .menu-note,
+    .table th,
+    .pill,
+    .event-time,
+    .ops-label,
+    .footer-line,
+    .form-label,
+    .setting-note,
+    .search-result small {
+      font-size: 0.68rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .brand-sub {
+      margin-top: 3px;
+    }
+
+    .status-chip,
+    .meta-chip,
+    .mini-button,
+    .action-button {
+      clip-path: var(--cut);
+      padding: 10px 14px;
+      color: var(--muted);
+      font-size: 0.67rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .status-chip strong,
+    .meta-chip strong,
+    .menu-item.active .menu-text,
+    .table strong,
+    .event-title,
+    .ops-value,
+    .tile-number,
+    .claim-value,
+    .page-subtitle strong {
+      color: var(--white);
+      font-weight: 700;
+    }
+
+    .status-chip strong {
+      color: var(--lime);
+    }
+
+    .dashboard-shell {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .sidebar-panel,
+    .panel,
+    .modal-card {
+      position: relative;
+      clip-path: var(--cut);
+      border: 1px solid var(--line);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 22%),
+        linear-gradient(180deg, rgba(10, 10, 10, 0.84), rgba(10, 10, 10, 0.58));
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .sidebar-panel::before,
+    .panel::before,
+    .modal-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, transparent 0%, rgba(168, 255, 62, 0.08) 50%, transparent 100%);
+      transform: translateX(-100%);
+      animation: sweep 7s linear infinite;
+      pointer-events: none;
+    }
+
+    @keyframes sweep {
+      to {
+        transform: translateX(100%);
+      }
+    }
+
+    .sidebar-content,
+    .panel-content,
+    .modal-content {
+      position: relative;
+      z-index: 1;
+      padding: 18px 20px 20px;
+    }
+
+    .sidebar-section + .sidebar-section {
+      margin-top: 26px;
+    }
+
+    .sidebar-label {
+      margin-bottom: 12px;
+    }
+
+    .menu-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .menu-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      clip-path: var(--cut);
+      color: rgba(245, 245, 239, 0.72);
+      cursor: pointer;
+      transition: transform 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+      text-align: left;
+    }
+
+    .menu-item:hover,
+    .menu-item.active {
+      transform: translateX(2px);
+      border-color: rgba(168, 255, 62, 0.42);
+      box-shadow: 0 10px 28px rgba(168, 255, 62, 0.12);
+      color: var(--white);
+    }
+
+    .menu-item.active {
+      background: rgba(168, 255, 62, 0.08);
+    }
+
+    .menu-main {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .menu-dot,
+    .inline-marker,
+    .notice-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--lime);
+      box-shadow: 0 0 18px rgba(168, 255, 62, 0.56);
+      flex: 0 0 auto;
+    }
+
+    .menu-text {
+      font-size: 0.77rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .menu-note {
+      font-size: 0.62rem;
+    }
+
+    .sidebar-foot {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .sidebar-foot p {
+      margin: 8px 0 14px;
+      color: rgba(245, 245, 239, 0.78);
+      line-height: 1.6;
+      font-size: 0.8rem;
+    }
+
+    .workspace {
+      min-width: 0;
+    }
+
+    .workspace-bar {
+      position: relative;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .workspace-crumb strong {
+      color: var(--lime);
+      font-weight: 700;
+    }
+
+    .search-shell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      min-width: 290px;
+      clip-path: none;
+      border-radius: 8px;
+    }
+
+    .search-shell input {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--white);
+      outline: none;
+      font-size: 0.78rem;
+    }
+
+    .search-shell input::placeholder {
+      color: rgba(245, 245, 239, 0.36);
+    }
+
+    .search-results,
+    .notification-panel {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 10px);
+      width: 320px;
+      clip-path: var(--cut);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(8, 8, 8, 0.94);
+      backdrop-filter: blur(16px);
+      box-shadow: var(--shadow);
+      z-index: 20;
+      overflow: hidden;
+    }
+
+    .search-results[hidden],
+    .notification-panel[hidden],
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+
+    .search-result {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      color: var(--white);
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+    }
+
+    .search-result:last-child {
+      border-bottom: 0;
+    }
+
+    .search-result:hover {
+      background: rgba(168, 255, 62, 0.06);
+    }
+
+    .search-result strong {
+      display: block;
+      font-size: 0.8rem;
+      margin-bottom: 4px;
+    }
+
+    .icon-button {
+      position: relative;
+      width: 42px;
+      height: 42px;
+      display: inline-grid;
+      place-items: center;
+      clip-path: var(--cut);
+      color: var(--white);
+      cursor: pointer;
+    }
+
+    .icon-button:hover,
+    .mini-button:hover,
+    .action-button:hover {
+      transform: translateY(-2px);
+      border-color: rgba(168, 255, 62, 0.6);
+      box-shadow: 0 12px 34px rgba(168, 255, 62, 0.14);
+    }
+
+    .icon-button,
+    .mini-button,
+    .action-button {
+      transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .notif-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 999px;
+      display: inline-grid;
+      place-items: center;
+      background: var(--danger);
+      color: #110707;
+      font-size: 0.63rem;
+      font-weight: 700;
+    }
+
+    .notification-head,
+    .notification-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .notification-head {
+      padding: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .notification-head span {
+      font-size: 0.74rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--cream);
+    }
+
+    .notification-mark {
+      border: 0;
+      background: transparent;
+      color: var(--lime);
+      cursor: pointer;
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .notification-list {
+      max-height: 320px;
+      overflow: auto;
+    }
+
+    .notification-item {
+      padding: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .notification-item:last-child {
+      border-bottom: 0;
+    }
+
+    .notification-copy {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .notification-copy strong {
+      display: block;
+      font-size: 0.8rem;
+      margin-bottom: 4px;
+    }
+
+    .notification-copy p {
+      margin: 0;
+      color: rgba(245, 245, 239, 0.74);
+      line-height: 1.55;
+      font-size: 0.78rem;
+    }
+
+    .notification-time {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 0.66rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .pages {
+      min-width: 0;
+    }
+
+    .page {
+      display: none;
+      animation: fadePage 180ms ease;
+    }
+
+    .page.active {
+      display: block;
+    }
+
+    @keyframes fadePage {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .hero-block {
+      padding-top: 12px;
+      margin-bottom: 22px;
+    }
+
+    .dot-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 16px;
+      opacity: 0.75;
+    }
+
+    .dot-row span {
+      display: block;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.26);
+    }
+
+    .hero-kicker {
+      color: var(--lime);
+      margin-bottom: 12px;
+      max-width: 44ch;
+      line-height: 1.5;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-size: clamp(4.2rem, 8vw, 8.6rem);
+      color: var(--lime);
+      text-transform: uppercase;
+      text-shadow:
+        1px 1px 0 rgba(255, 255, 255, 0.08),
+        0 0 42px rgba(168, 255, 62, 0.12);
+      max-width: 8ch;
+    }
+
+    .hero-copy,
+    .page-subtitle,
+    .form-note,
+    .field input,
+    .field select,
+    .care-note,
+    .event-copy,
+    .profile-meta p {
+      color: rgba(245, 245, 239, 0.78);
+      line-height: 1.7;
+      font-size: 0.84rem;
+    }
+
+    .hero-copy {
+      margin: 18px 0 0;
+      max-width: 58ch;
+    }
+
+    .header-metrics {
+      display: flex;
+      gap: 18px;
+      margin-top: 28px;
+      flex-wrap: wrap;
+    }
+
+    .inline-stat {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      padding: 12px 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      min-width: 220px;
+      max-width: 360px;
+    }
+
+    .inline-stat span:last-child {
+      font-size: 0.75rem;
+      line-height: 1.55;
+      color: rgba(245, 245, 239, 0.8);
+    }
+
+    .dashboard-grid,
+    .tile-grid,
+    .tables-grid,
+    .billing-grid,
+    .rtl-grid,
+    .stats-grid {
+      display: grid;
+      gap: 22px;
+    }
+
+    .dashboard-grid {
+      grid-template-columns: minmax(0, 1.18fr) minmax(320px, 0.82fr);
+      margin-bottom: 22px;
+    }
+
+    .dashboard-col,
+    .tables-col,
+    .billing-col,
+    .rtl-col {
+      display: grid;
+      gap: 22px;
+    }
+
+    .section-header {
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .eyebrow {
+      margin-bottom: 4px;
+    }
+
+    .panel-title {
+      font-size: 1.34rem;
+      color: var(--cream);
+      margin: 0;
+      text-transform: uppercase;
+    }
+
+    .section-copy {
+      margin-top: 4px;
+    }
+
+    .stats-rack {
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .stat-chip {
+      padding: 10px 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      min-width: 140px;
+    }
+
+    .stat-number {
+      font-size: 2rem;
+      color: var(--white);
+      margin: 8px 0 6px;
+    }
+
+    .stat-caption {
+      color: var(--lime);
+      font-size: 0.74rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .chart-shell {
+      position: relative;
+      height: 248px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      margin-top: 14px;
+      background:
+        linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+      background-size: 100% 25%, 12.5% 100%;
+    }
+
+    .chart-shell svg,
+    .order-chart svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+
+    .chart-legend span::before {
+      content: "";
+      display: inline-block;
+      width: 18px;
+      height: 2px;
+      margin-right: 8px;
+      vertical-align: middle;
+      background: currentColor;
+    }
+
+    .chart-legend span:nth-child(1) {
+      color: var(--lime);
+    }
+
+    .chart-legend span:nth-child(2) {
+      color: var(--cream);
+    }
+
+    .referral-ring {
+      width: 108px;
+      height: 108px;
+      margin: 14px auto 8px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at center, rgba(8, 8, 8, 0.95) 58%, transparent 59%),
+        conic-gradient(var(--lime) 0 76%, rgba(255, 255, 255, 0.1) 76% 100%);
+      box-shadow: inset 0 0 24px rgba(168, 255, 62, 0.1), 0 0 26px rgba(168, 255, 62, 0.12);
+    }
+
+    .ring-center {
+      text-align: center;
+    }
+
+    .ring-value {
+      font-size: 2rem;
+      color: var(--white);
+      margin-bottom: 6px;
+    }
+
+    .ring-label {
+      color: var(--muted);
+      font-size: 0.64rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .summary-pair,
+    .treatment-item,
+    .event-item,
+    .ops-row,
+    .claim-row,
+    .metric-tile,
+    .note-row {
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .summary-pair:first-child,
+    .treatment-item:first-child,
+    .event-item:first-child,
+    .ops-row:first-child,
+    .claim-row:first-child,
+    .metric-tile:first-child,
+    .note-row:first-child {
+      padding-top: 0;
+      border-top: 0;
+    }
+
+    .summary-pair {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .summary-pair strong,
+    .event-title,
+    .claim-id,
+    .doctor-name {
+      font-size: 0.86rem;
+      color: var(--white);
+    }
+
+    .summary-pair span:last-child,
+    .treatment-item span:last-child {
+      color: var(--lime);
+      font-size: 0.74rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .mini-bars {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      align-items: end;
+      height: 170px;
+      margin-top: 16px;
+    }
+
+    .mini-bars span {
+      display: block;
+      height: var(--bar-height);
+      background: linear-gradient(180deg, rgba(168, 255, 62, 0.92), rgba(221, 213, 192, 0.32));
+      clip-path: var(--cut);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 0 20px rgba(168, 255, 62, 0.14);
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .metric-tile {
+      padding-right: 6px;
+    }
+
+    .metric-value {
+      font-size: clamp(2rem, 4vw, 3rem);
+      color: var(--white);
+      margin: 10px 0 8px;
+    }
+
+    .metric-delta {
+      color: var(--lime);
+      font-size: 0.74rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .metric-delta.warn {
+      color: var(--amber);
+    }
+
+    .metric-delta.alert {
+      color: var(--danger);
+    }
+
+    .treatment-item-head,
+    .event-header,
+    .claim-row,
+    .doctor-row,
+    .note-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .treatment-track,
+    .ops-bar,
+    .claim-bar {
+      margin-top: 8px;
+      width: 100%;
+      height: 7px;
+      overflow: hidden;
+      clip-path: var(--cut);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .treatment-track span,
+    .ops-bar span,
+    .claim-bar span {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, var(--lime), var(--cream));
+      box-shadow: 0 0 18px rgba(168, 255, 62, 0.32);
+    }
+
+    .treatment-track span.delayed,
+    .claim-bar span.warn {
+      background: linear-gradient(90deg, var(--amber), var(--danger));
+      box-shadow: 0 0 18px rgba(255, 224, 138, 0.22);
+    }
+
+    .order-chart {
+      height: 196px;
+      margin-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .event-copy,
+    .care-note {
+      margin: 8px 0 0;
+    }
+
+    .event-time {
+      color: var(--lime);
+      white-space: nowrap;
+    }
+
+    .ops-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px 12px;
+      align-items: center;
+    }
+
+    .ops-value,
+    .pill {
+      color: var(--lime);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 6px 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      clip-path: var(--cut);
+    }
+
+    .pill.good {
+      color: var(--lime);
+      border-color: rgba(168, 255, 62, 0.28);
+    }
+
+    .pill.warn {
+      color: var(--amber);
+      border-color: rgba(255, 224, 138, 0.24);
+    }
+
+    .pill.bad {
+      color: var(--danger);
+      border-color: rgba(255, 126, 99, 0.24);
+    }
+
+    .page-head {
+      margin-bottom: 18px;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 2.2rem;
+      color: var(--lime);
+      text-transform: uppercase;
+    }
+
+    .page-subtitle {
+      margin-top: 8px;
+      max-width: 70ch;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+    }
+
+    th,
+    td {
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      vertical-align: top;
+      text-align: left;
+    }
+
+    th {
+      font-weight: 400;
+    }
+
+    .table-note {
+      display: block;
+      margin-top: 4px;
+      color: rgba(245, 245, 239, 0.56);
+      font-size: 0.72rem;
+      line-height: 1.4;
+    }
+
+    .care-board,
+    .doctor-list,
+    .settings-list {
+      display: grid;
+      gap: 14px;
+    }
+
+    .note-row strong,
+    .doctor-name {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .tile-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .tile-card {
+      padding: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      clip-path: var(--cut);
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .tile-number {
+      font-size: 2rem;
+      color: var(--white);
+      margin: 8px 0;
+    }
+
+    .claim-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .claim-card {
+      padding: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      clip-path: var(--cut);
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .claim-value {
+      font-size: 2rem;
+      color: var(--white);
+      margin: 8px 0 6px;
+    }
+
+    .doctor-row img {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: linear-gradient(135deg, rgba(168, 255, 62, 0.3), rgba(255, 255, 255, 0.08));
+    }
+
+    .profile-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      margin-top: 10px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(10px);
+    }
+
+    .modal-card {
+      width: min(560px, 100%);
+    }
+
+    .modal-title {
+      font-size: 2rem;
+      color: var(--lime);
+      text-transform: uppercase;
+      margin: 0;
+    }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .close-button {
+      width: 38px;
+      height: 38px;
+      clip-path: var(--cut);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.02);
+      color: var(--white);
+      cursor: pointer;
+    }
+
+    .form-grid {
+      display: grid;
+      gap: 14px;
+    }
+
+    .field {
+      display: grid;
+      gap: 8px;
+    }
+
+    .field input,
+    .field select {
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--white);
+      padding: 12px 14px;
+      clip-path: var(--cut);
+      outline: none;
+    }
+
+    .field input:focus,
+    .field select:focus {
+      border-color: rgba(168, 255, 62, 0.52);
+      box-shadow: 0 0 0 1px rgba(168, 255, 62, 0.18);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+    }
+
+    .footer-line {
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      padding-top: 16px;
+    }
+
+    @media (max-width: 1220px) {
+      .app {
+        padding-inline: 40px;
+      }
+
+      .dashboard-shell,
+      .dashboard-grid,
+      .tables-grid,
+      .billing-grid,
+      .rtl-grid,
+      .tile-strip,
+      .claim-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .dashboard-shell {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar-panel {
+        order: 2;
+      }
+
+      .workspace {
+        order: 1;
+      }
+
+      .metric-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .frame,
+      .corner {
+        display: none;
+      }
+
+      .app {
+        padding: 24px 18px 28px;
+      }
+
+      .topbar,
+      .workspace-bar {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .search-shell {
+        min-width: 100%;
+      }
+
+      .workspace-tools {
+        width: 100%;
+      }
+
+      .search-results,
+      .notification-panel {
+        left: 0;
+        right: auto;
+        width: min(100%, 340px);
+      }
+
+      .hero-title {
+        font-size: 4.4rem;
+      }
+
+      table {
+        min-width: 560px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="scene" id="scene">
+    <canvas class="dot-field" id="dotField" aria-hidden="true"></canvas>
+    <div class="grid-overlay"></div>
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+    <div class="pointer-glow" id="pointerGlow"></div>
+
+    <div class="frame"></div>
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+
+    <div class="app">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="wave-pill">
+            <svg width="46" height="14" viewBox="0 0 100 24" fill="none" aria-hidden="true">
+              <path d="M0,12 Q12.5,0 25,12 T50,12 T75,12 T100,12" fill="none" stroke="#a8ff3e" stroke-width="2.3" stroke-dasharray="8 4"></path>
+            </svg>
+            <span>Clinical Mesh Online</span>
+          </div>
+          <div class="compass" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <line x1="12" y1="2" x2="12" y2="22" stroke="white" stroke-width="1.2"></line>
+              <line x1="2" y1="12" x2="22" y2="12" stroke="white" stroke-width="1.2"></line>
+              <circle cx="12" cy="12" r="3" stroke="white" stroke-width="1.2"></circle>
+              <circle cx="12" cy="2" r="1" fill="white"></circle>
+            </svg>
+          </div>
+          <div class="brand-lockup">
+            <div>
+              <div class="brand-name">Synaptic Grid</div>
+              <div class="brand-sub">Clinical intelligence command surface</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="status-chip">Patient load <strong>stable</strong></div>
+          <div class="meta-chip">ICU beds <strong>28 live</strong></div>
+          <div class="meta-chip">Epoch 04.28.2026</div>
+        </div>
+      </header>
+
+      <div class="dashboard-shell">
+        <aside class="sidebar-panel">
+          <div class="sidebar-content">
+            <div class="sidebar-section">
+              <div class="sidebar-label">Dashboard</div>
+              <div class="menu-list">
+                <button class="menu-item active" type="button" data-page-target="Dashboard">
+                  <span class="menu-main">
+                    <span class="menu-dot"></span>
+                    <span class="menu-text">Dashboard</span>
+                  </span>
+                  <span class="menu-note">Live</span>
+                </button>
+                <button class="menu-item" type="button" data-page-target="Tables">
+                  <span class="menu-main">
+                    <span class="menu-dot"></span>
+                    <span class="menu-text">Tables</span>
+                  </span>
+                  <span class="menu-note">Patients</span>
+                </button>
+                <button class="menu-item" type="button" data-page-target="Billing">
+                  <span class="menu-main">
+                    <span class="menu-dot"></span>
+                    <span class="menu-text">Billing</span>
+                  </span>
+                  <span class="menu-note">Claims</span>
+                </button>
+                <button class="menu-item" type="button" data-page-target="RTL">
+                  <span class="menu-main">
+                    <span class="menu-dot"></span>
+                    <span class="menu-text">RTL</span>
+                  </span>
+                  <span class="menu-note">Labs</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="sidebar-section">
+              <div class="sidebar-label">Account Pages</div>
+              <div class="menu-list">
+                <button class="menu-item" type="button" data-modal-target="profileModal">
+                  <span class="menu-main">
+                    <span class="menu-dot"></span>
+                    <span class="menu-text">Doctor Profile</span>
+                  </span>
+                  <span class="menu-note">MD</span>
+                </button>
+                <button class="menu-item" type="button" data-modal-target="settingsModal">
+                  <span class="menu-main">
+                    <span class="menu-dot"></span>
+                    <span class="menu-text">Account Settings</span>
+                  </span>
+                  <span class="menu-note">Prefs</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="sidebar-foot">
+              <div class="sidebar-label">On Call</div>
+              <p>Dr. Mark Johnson is supervising triage, referrals, and treatment velocity across the network.</p>
+              <button class="action-button" type="button" data-modal-target="profileModal">Open Profile //</button>
+            </div>
+          </div>
+        </aside>
+
+        <div class="workspace">
+          <div class="workspace-bar">
+            <div class="workspace-crumb">Pages / <strong id="currentPageLabel">Dashboard</strong></div>
+
+            <div class="workspace-tools">
+              <div class="search-shell">
+                <span aria-hidden="true">+</span>
+                <input id="searchInput" type="text" placeholder="Search patients, invoices..." autocomplete="off">
+                <div class="search-results" id="searchResults" hidden></div>
+              </div>
+
+              <button class="icon-button" id="notificationsToggle" type="button" aria-label="Notifications">
+                <span aria-hidden="true">!</span>
+                <span class="notif-badge" id="notificationBadge">3</span>
+              </button>
+
+              <button class="mini-button" type="button" data-modal-target="settingsModal">Settings</button>
+              <button class="action-button" id="openPatientModal" type="button">Add Patient //</button>
+            </div>
+
+            <div class="notification-panel" id="notificationPanel" hidden>
+              <div class="notification-head">
+                <span>Notifications</span>
+                <button class="notification-mark" id="markAllRead" type="button">Mark All Read</button>
+              </div>
+              <div class="notification-list" id="notificationList">
+                <div class="notification-item">
+                  <span class="notice-dot"></span>
+                  <div class="notification-copy">
+                    <strong>ICU Bed 4 escalated</strong>
+                    <p>Vitals drifted outside the baseline envelope and attending staff were notified.</p>
+                    <div class="notification-time">02m</div>
+                  </div>
+                </div>
+                <div class="notification-item">
+                  <span class="notice-dot"></span>
+                  <div class="notification-copy">
+                    <strong>Radiology queue compressed</strong>
+                    <p>MRI backlogs dropped by 11 studies after the second scanner came online.</p>
+                    <div class="notification-time">09m</div>
+                  </div>
+                </div>
+                <div class="notification-item">
+                  <span class="notice-dot"></span>
+                  <div class="notification-copy">
+                    <strong>Referral threshold crossed</strong>
+                    <p>Patient referrals reached the weekly target early and bonus conditions were triggered.</p>
+                    <div class="notification-time">21m</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pages">
+            <section class="page active" data-page="Dashboard">
+              <section class="hero-block">
+                <div class="dot-row" aria-hidden="true">
+                  <span style="width:3px;height:3px;"></span>
+                  <span style="width:4px;height:4px;"></span>
+                  <span style="width:3px;height:3px;"></span>
+                  <span style="width:5px;height:5px;"></span>
+                  <span style="width:4px;height:4px;"></span>
+                  <span style="width:3px;height:3px;"></span>
+                  <span style="width:4px;height:4px;"></span>
+                </div>
+                <div class="hero-kicker">Synaptic oversight for patient flow, treatment coordination, referrals, imaging orders, and the clinical operators trying to keep care moving cleanly.</div>
+                <h1 class="hero-title">Synaptic<br>Control</h1>
+                <p class="hero-copy">This dashboard now behaves like a health system workspace. The dot grid remains the live background field, the acid-lime synaptic aesthetic stays intact, and the surface carries the same product structure as synaptic-x with dedicated pages, patient search, notifications, tables, billing, and healthcare-specific tiles.</p>
+
+                <div class="header-metrics">
+                  <div class="inline-stat">
+                    <span class="inline-marker"></span>
+                    <span>Average emergency intake time is down 6 minutes per patient over the current shift.</span>
+                  </div>
+                  <div class="inline-stat">
+                    <span class="inline-marker"></span>
+                    <span>Care coordination loops closed 28 at-risk treatment follow-ups before human escalation.</span>
+                  </div>
+                </div>
+              </section>
+
+              <div class="dashboard-grid">
+                <div class="dashboard-col">
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Core Metrics</div>
+                          <h2 class="panel-title">Patient Vitals Pulse</h2>
+                          <div class="section-copy">Live operational telemetry across intake, occupancy, escalation, and throughput.</div>
+                        </div>
+                      </div>
+
+                      <div class="metric-grid">
+                        <div class="metric-tile">
+                          <div class="metric-label">Active Patients</div>
+                          <div class="metric-value">1,523</div>
+                          <div class="metric-delta">+74 this month</div>
+                        </div>
+                        <div class="metric-tile">
+                          <div class="metric-label">Average Wait</div>
+                          <div class="metric-value">14m</div>
+                          <div class="metric-delta">-6 minutes</div>
+                        </div>
+                        <div class="metric-tile">
+                          <div class="metric-label">Critical Alerts</div>
+                          <div class="metric-value">09</div>
+                          <div class="metric-delta warn">contained</div>
+                        </div>
+                        <div class="metric-tile">
+                          <div class="metric-label">Bed Occupancy</div>
+                          <div class="metric-value">82%</div>
+                          <div class="metric-delta">capacity stable</div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Admissions Graph</div>
+                          <h2 class="panel-title">Care Flow Envelope</h2>
+                          <div class="section-copy">Admissions, discharges, and escalations across the active care network.</div>
+                        </div>
+                        <button class="mini-button" type="button">Sync Snapshot</button>
+                      </div>
+
+                      <div class="chart-shell">
+                        <svg viewBox="0 0 1000 260" preserveAspectRatio="none" aria-label="Health operations chart">
+                          <defs>
+                            <linearGradient id="health-area" x1="0" x2="0" y1="0" y2="1">
+                              <stop offset="0%" stop-color="rgba(168,255,62,0.48)"></stop>
+                              <stop offset="100%" stop-color="rgba(168,255,62,0)"></stop>
+                            </linearGradient>
+                            <linearGradient id="health-line" x1="0" x2="1" y1="0" y2="0">
+                              <stop offset="0%" stop-color="#a8ff3e"></stop>
+                              <stop offset="100%" stop-color="#ddd5c0"></stop>
+                            </linearGradient>
+                          </defs>
+                          <path d="M40 208 L120 194 L200 182 L280 156 L360 162 L440 132 L520 136 L600 102 L680 112 L760 72 L840 84 L920 46 L920 220 L40 220 Z" fill="url(#health-area)"></path>
+                          <path d="M40 208 L120 194 L200 182 L280 156 L360 162 L440 132 L520 136 L600 102 L680 112 L760 72 L840 84 L920 46" fill="none" stroke="url(#health-line)" stroke-width="4" stroke-linecap="round"></path>
+                          <path d="M40 198 L120 186 L200 176 L280 166 L360 146 L440 128 L520 118 L600 108 L680 94 L760 84 L840 72 L920 63" fill="none" stroke="#ddd5c0" stroke-width="2.5" stroke-dasharray="10 12" opacity="0.7" stroke-linecap="round"></path>
+                        </svg>
+                      </div>
+
+                      <div class="chart-legend">
+                        <span>Admissions signal</span>
+                        <span>Discharge gradient</span>
+                        <span style="color:var(--muted);">Confidence 94.1%</span>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Synaptic-X Tiles</div>
+                          <h2 class="panel-title">Dashboard Tiles</h2>
+                          <div class="section-copy">The same core health tiles and functional surfaces now live inside the synaptic lime shell.</div>
+                        </div>
+                      </div>
+
+                      <div class="tile-strip">
+                        <div class="tile-card">
+                          <div class="panel-caption">Referrals</div>
+                          <div class="tile-number">143</div>
+                          <div class="metric-delta">Patient referrals</div>
+                        </div>
+                        <div class="tile-card">
+                          <div class="panel-caption">Treatments</div>
+                          <div class="tile-number">30</div>
+                          <div class="metric-delta">Completed this month</div>
+                        </div>
+                        <div class="tile-card">
+                          <div class="panel-caption">Orders</div>
+                          <div class="tile-number">150%</div>
+                          <div class="metric-delta">Month over month</div>
+                        </div>
+                        <div class="tile-card">
+                          <div class="panel-caption">Doctors</div>
+                          <div class="tile-number">12</div>
+                          <div class="metric-delta">On shift now</div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+
+                <div class="dashboard-col">
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Patient Referrals</div>
+                          <h2 class="panel-title">Referral Pulse</h2>
+                          <div class="section-copy">Weekly referral movement and readiness score.</div>
+                        </div>
+                      </div>
+
+                      <div class="summary-pair">
+                        <strong>Referred</strong>
+                        <span>143 patients</span>
+                      </div>
+
+                      <div class="referral-ring">
+                        <div class="ring-center">
+                          <div class="ring-value">9.3</div>
+                          <div class="ring-label">Score</div>
+                        </div>
+                      </div>
+
+                      <div class="summary-pair">
+                        <strong>Bonus</strong>
+                        <span>1,465</span>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Active Patients</div>
+                          <h2 class="panel-title">Volume Monitor</h2>
+                          <div class="section-copy">1,523 from last month across inpatient, outpatient, and recovery tracks.</div>
+                        </div>
+                      </div>
+
+                      <div class="mini-bars" aria-hidden="true">
+                        <span style="--bar-height: 48%;"></span>
+                        <span style="--bar-height: 66%;"></span>
+                        <span style="--bar-height: 58%;"></span>
+                        <span style="--bar-height: 78%;"></span>
+                        <span style="--bar-height: 86%;"></span>
+                        <span style="--bar-height: 72%;"></span>
+                        <span style="--bar-height: 91%;"></span>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Treatments</div>
+                          <h2 class="panel-title">Therapy Progress</h2>
+                          <div class="section-copy">Care plans currently moving through monitored treatment pathways.</div>
+                        </div>
+                      </div>
+
+                      <div class="treatment-item">
+                        <div class="treatment-item-head">
+                          <strong>Post-Op Recovery - S. Mitchell</strong>
+                          <span>80%</span>
+                        </div>
+                        <div class="treatment-track"><span style="width:80%"></span></div>
+                      </div>
+                      <div class="treatment-item">
+                        <div class="treatment-item-head">
+                          <strong>Chemotherapy Cycle 3 - J. Adams</strong>
+                          <span>60%</span>
+                        </div>
+                        <div class="treatment-track"><span style="width:60%"></span></div>
+                      </div>
+                      <div class="treatment-item">
+                        <div class="treatment-item-head">
+                          <strong>Physical Therapy - R. Chen</strong>
+                          <span>40%</span>
+                        </div>
+                        <div class="treatment-track"><span class="delayed" style="width:40%"></span></div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Orders Overview</div>
+                          <h2 class="panel-title">Imaging and Lab Orders</h2>
+                          <div class="section-copy">Order volume is up 150% this month across radiology and diagnostics.</div>
+                        </div>
+                      </div>
+
+                      <div class="order-chart">
+                        <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-label="Orders chart">
+                          <defs>
+                            <linearGradient id="orders-area" x1="0" x2="0" y1="0" y2="1">
+                              <stop offset="0%" stop-color="rgba(221,213,192,0.28)"></stop>
+                              <stop offset="100%" stop-color="rgba(221,213,192,0)"></stop>
+                            </linearGradient>
+                          </defs>
+                          <path d="M40 168 L120 154 L200 146 L280 132 L360 124 L440 106 L520 98 L600 86 L680 76 L760 62 L840 54 L920 40 L920 182 L40 182 Z" fill="url(#orders-area)"></path>
+                          <path d="M40 168 L120 154 L200 146 L280 132 L360 124 L440 106 L520 98 L600 86 L680 76 L760 62 L840 54 L920 40" fill="none" stroke="#a8ff3e" stroke-width="4" stroke-linecap="round"></path>
+                        </svg>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Operations</div>
+                          <h2 class="panel-title">Clinical Load</h2>
+                          <div class="section-copy">Capacity across the loops that keep care moving.</div>
+                        </div>
+                      </div>
+
+                      <div class="ops-row">
+                        <div class="ops-label">Triage inference</div>
+                        <div class="ops-value">72%</div>
+                        <div class="ops-bar"><span style="width:72%"></span></div>
+                      </div>
+                      <div class="ops-row">
+                        <div class="ops-label">Patient scoring</div>
+                        <div class="ops-value">88%</div>
+                        <div class="ops-bar"><span style="width:88%"></span></div>
+                      </div>
+                      <div class="ops-row">
+                        <div class="ops-label">Treatment routing</div>
+                        <div class="ops-value">64%</div>
+                        <div class="ops-bar"><span style="width:64%"></span></div>
+                      </div>
+                      <div class="ops-row">
+                        <div class="ops-label">Security telemetry</div>
+                        <div class="ops-value">91%</div>
+                        <div class="ops-bar"><span style="width:91%"></span></div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </section>
+
+            <section class="page" data-page="Tables">
+              <div class="page-head">
+                <div class="eyebrow">Tables</div>
+                <h2 class="page-title">Patient Tables</h2>
+                <div class="page-subtitle">Registry, notes, and doctor-side detail surfaces pulled into a dedicated page so the health dashboard reads like the `Tables` workspace from synaptic-x.</div>
+              </div>
+
+              <div class="tables-grid">
+                <div class="tables-col">
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Registry</div>
+                          <h2 class="panel-title">Patient Directory</h2>
+                          <div class="section-copy">Live roster of monitored patients with status and care location.</div>
+                        </div>
+                        <button class="action-button" type="button" data-modal-target="patientModal">Add Patient //</button>
+                      </div>
+
+                      <div class="table-wrap">
+                        <table class="table">
+                          <thead>
+                            <tr>
+                              <th>Name</th>
+                              <th>Age</th>
+                              <th>Condition</th>
+                              <th>Status</th>
+                              <th>Ward</th>
+                            </tr>
+                          </thead>
+                          <tbody id="patientRows">
+                            <tr>
+                              <td><strong>Sarah Mitchell</strong><span class="table-note">Patient: recovering post-op with strong mobility return.</span></td>
+                              <td>34</td>
+                              <td>Post-Op Recovery</td>
+                              <td><span class="pill good">Improving</span></td>
+                              <td>Recovery A3</td>
+                            </tr>
+                            <tr>
+                              <td><strong>James Adams</strong><span class="table-note">Patient: treatment window stable during current cycle.</span></td>
+                              <td>56</td>
+                              <td>Chemotherapy Cycle 3</td>
+                              <td><span class="pill warn">Monitoring</span></td>
+                              <td>Oncology B1</td>
+                            </tr>
+                            <tr>
+                              <td><strong>Rina Chen</strong><span class="table-note">Patient: therapy adherence remains lower than planned.</span></td>
+                              <td>42</td>
+                              <td>Physical Therapy</td>
+                              <td><span class="pill warn">Delayed</span></td>
+                              <td>Rehab C2</td>
+                            </tr>
+                            <tr>
+                              <td><strong>Marcus Lee</strong><span class="table-note">Patient: vitals normalized after overnight intervention.</span></td>
+                              <td>68</td>
+                              <td>Cardiac Observation</td>
+                              <td><span class="pill good">Stable</span></td>
+                              <td>ICU 04</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+
+                <div class="tables-col">
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Notes</div>
+                          <h2 class="panel-title">Clinical Notes</h2>
+                          <div class="section-copy">Fast surfaces for decisions, observations, and next actions.</div>
+                        </div>
+                      </div>
+
+                      <div class="care-board">
+                        <div class="note-row">
+                          <div>
+                            <strong>Note (ICU Bed 4)</strong>
+                            <p class="care-note">Escalation plan held. Blood pressure stabilized after the 03:10 intervention window.</p>
+                          </div>
+                          <span class="pill good">Closed</span>
+                        </div>
+                        <div class="note-row">
+                          <div>
+                            <strong>Note (Rehab C2)</strong>
+                            <p class="care-note">Therapy compliance dipped after pain management adjustments. Review in next morning round.</p>
+                          </div>
+                          <span class="pill warn">Watch</span>
+                        </div>
+                        <div class="note-row">
+                          <div>
+                            <strong>Note (Oncology B1)</strong>
+                            <p class="care-note">Cycle tolerance remains acceptable. Labs required before the next infusion block.</p>
+                          </div>
+                          <span class="pill good">Ready</span>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Doctors</div>
+                          <h2 class="panel-title">Care Team</h2>
+                          <div class="section-copy">The account-page side of synaptic-x translated into a health team surface.</div>
+                        </div>
+                      </div>
+
+                      <div class="doctor-list">
+                        <div class="doctor-row">
+                          <div class="profile-meta">
+                            <strong class="doctor-name">Dr. Mark Johnson</strong>
+                            <p>Cardiologist // Internal Medicine // License MD-2024-8834</p>
+                          </div>
+                          <span class="pill good">On Call</span>
+                        </div>
+                        <div class="doctor-row">
+                          <div class="profile-meta">
+                            <strong class="doctor-name">Dr. Elena Ruiz</strong>
+                            <p>Emergency Medicine // Triage Lead // 9 years of practice</p>
+                          </div>
+                          <span class="pill warn">Shift</span>
+                        </div>
+                        <div class="doctor-row">
+                          <div class="profile-meta">
+                            <strong class="doctor-name">Dr. Noor Ahmed</strong>
+                            <p>Radiology // Imaging Queue Supervisor // Diagnostic throughput owner</p>
+                          </div>
+                          <span class="pill good">Active</span>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </section>
+
+            <section class="page" data-page="Billing">
+              <div class="page-head">
+                <div class="eyebrow">Billing</div>
+                <h2 class="page-title">Claims and Invoices</h2>
+                <div class="page-subtitle">This page mirrors the `Billing` menu from synaptic-x and turns it into a healthcare claims surface for invoices, reimbursements, denials, and procedure revenue.</div>
+              </div>
+
+              <div class="billing-grid">
+                <div class="billing-col">
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Claims</div>
+                          <h2 class="panel-title">Billing Summary</h2>
+                          <div class="section-copy">Snapshot of current claim movement through adjudication and reimbursement.</div>
+                        </div>
+                      </div>
+
+                      <div class="claim-grid">
+                        <div class="claim-card">
+                          <div class="panel-caption">Pending Claims</div>
+                          <div class="claim-value">148</div>
+                          <div class="metric-delta warn">Needs review</div>
+                        </div>
+                        <div class="claim-card">
+                          <div class="panel-caption">Reimbursed</div>
+                          <div class="claim-value">$482K</div>
+                          <div class="metric-delta">Settled this month</div>
+                        </div>
+                        <div class="claim-card">
+                          <div class="panel-caption">Denied</div>
+                          <div class="claim-value">09</div>
+                          <div class="metric-delta alert">Appeals open</div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Invoices</div>
+                          <h2 class="panel-title">Claim Queue</h2>
+                          <div class="section-copy">Searchable invoice and reimbursement detail similar to the billing workspace in synaptic-x.</div>
+                        </div>
+                      </div>
+
+                      <div class="claim-row">
+                        <div>
+                          <strong class="claim-id">Invoice CLM-20418</strong>
+                          <p class="care-note">Cardiology imaging panel with medication reconciliation charges attached.</p>
+                        </div>
+                        <span class="pill good">Approved</span>
+                      </div>
+                      <div class="claim-row">
+                        <div>
+                          <strong class="claim-id">Invoice CLM-20426</strong>
+                          <p class="care-note">Oncology infusion block waiting on insurer code confirmation.</p>
+                        </div>
+                        <span class="pill warn">Pending</span>
+                      </div>
+                      <div class="claim-row">
+                        <div>
+                          <strong class="claim-id">Invoice CLM-20431</strong>
+                          <p class="care-note">Emergency procedure denied after coding mismatch in the first submission.</p>
+                        </div>
+                        <span class="pill bad">Denied</span>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+
+                <div class="billing-col">
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Reimbursements</div>
+                          <h2 class="panel-title">Recovery Velocity</h2>
+                          <div class="section-copy">How quickly billing loops convert into completed reimbursements.</div>
+                        </div>
+                      </div>
+
+                      <div class="ops-row">
+                        <div class="ops-label">Cardiology claims</div>
+                        <div class="ops-value">83%</div>
+                        <div class="claim-bar"><span style="width:83%"></span></div>
+                      </div>
+                      <div class="ops-row">
+                        <div class="ops-label">Radiology claims</div>
+                        <div class="ops-value">76%</div>
+                        <div class="claim-bar"><span style="width:76%"></span></div>
+                      </div>
+                      <div class="ops-row">
+                        <div class="ops-label">Oncology claims</div>
+                        <div class="ops-value">62%</div>
+                        <div class="claim-bar"><span class="warn" style="width:62%"></span></div>
+                      </div>
+                      <div class="ops-row">
+                        <div class="ops-label">Emergency claims</div>
+                        <div class="ops-value">89%</div>
+                        <div class="claim-bar"><span style="width:89%"></span></div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </section>
+
+            <section class="page" data-page="RTL">
+              <div class="page-head">
+                <div class="eyebrow">RTL</div>
+                <h2 class="page-title">Research, Triage, Labs</h2>
+                <div class="page-subtitle">The synaptic-x `RTL` menu becomes a focused health operations page for radiology, triage, labs, and telemetry loops.</div>
+              </div>
+
+              <div class="rtl-grid">
+                <div class="rtl-col">
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Radiology</div>
+                          <h2 class="panel-title">Imaging Queue</h2>
+                          <div class="section-copy">CT, MRI, and ultrasound throughput across the current window.</div>
+                        </div>
+                      </div>
+
+                      <div class="stats-rack">
+                        <div class="stat-chip">
+                          <div class="metric-label">MRI Queue</div>
+                          <div class="stat-number">18</div>
+                          <div class="stat-caption">Awaiting slot</div>
+                        </div>
+                        <div class="stat-chip">
+                          <div class="metric-label">CT Queue</div>
+                          <div class="stat-number">11</div>
+                          <div class="stat-caption">Priority mixed</div>
+                        </div>
+                        <div class="stat-chip">
+                          <div class="metric-label">Ultrasound</div>
+                          <div class="stat-number">07</div>
+                          <div class="stat-caption">Ready</div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+
+                <div class="rtl-col">
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Labs</div>
+                          <h2 class="panel-title">Turnaround Times</h2>
+                          <div class="section-copy">Blood work, pathology, and diagnostic assay completion velocity.</div>
+                        </div>
+                      </div>
+
+                      <div class="ops-row">
+                        <div class="ops-label">Blood panels</div>
+                        <div class="ops-value">19m</div>
+                        <div class="ops-bar"><span style="width:82%"></span></div>
+                      </div>
+                      <div class="ops-row">
+                        <div class="ops-label">Pathology</div>
+                        <div class="ops-value">43m</div>
+                        <div class="ops-bar"><span style="width:58%"></span></div>
+                      </div>
+                      <div class="ops-row">
+                        <div class="ops-label">Urgent assays</div>
+                        <div class="ops-value">12m</div>
+                        <div class="ops-bar"><span style="width:91%"></span></div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+
+                <div class="rtl-col">
+                  <section class="panel">
+                    <div class="panel-content">
+                      <div class="section-header">
+                        <div>
+                          <div class="eyebrow">Triage</div>
+                          <h2 class="panel-title">Escalation Rail</h2>
+                          <div class="section-copy">Case routing from intake through acute intervention and follow-up.</div>
+                        </div>
+                      </div>
+
+                      <div class="event-item">
+                        <div class="event-header">
+                          <div class="event-title">Respiratory event routed into acute care bay 3.</div>
+                          <div class="event-time">04m</div>
+                        </div>
+                        <p class="event-copy">The triage classifier pushed the patient directly to critical response after two vitals crossed threshold.</p>
+                      </div>
+                      <div class="event-item">
+                        <div class="event-header">
+                          <div class="event-title">Neurology consult created from imaging anomaly set.</div>
+                          <div class="event-time">17m</div>
+                        </div>
+                        <p class="event-copy">The anomaly cluster matched prior escalation patterns and triggered specialist review.</p>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <footer class="footer-line">
+        <span>Synaptic Grid // live health intelligence command surface</span>
+        <span>Adaptive mesh online</span>
+      </footer>
+    </div>
+
+    <div class="modal-backdrop" id="patientModal" hidden>
+      <div class="modal-card">
+        <div class="modal-content">
+          <div class="modal-head">
+            <div>
+              <div class="eyebrow">New Patient</div>
+              <h3 class="modal-title">Add Patient</h3>
+            </div>
+            <button class="close-button" type="button" data-close-modal="patientModal">X</button>
+          </div>
+          <p class="form-note">This mirrors the add-patient flow from synaptic-x and writes straight into the local patient table.</p>
+
+          <form class="form-grid" id="patientForm">
+            <div class="field">
+              <label class="form-label" for="patientName">Full Name</label>
+              <input id="patientName" name="name" type="text" placeholder="e.g. Sarah Mitchell" required>
+            </div>
+            <div class="field">
+              <label class="form-label" for="patientAge">Age</label>
+              <input id="patientAge" name="age" type="number" min="0" placeholder="e.g. 34" required>
+            </div>
+            <div class="field">
+              <label class="form-label" for="patientCondition">Condition</label>
+              <input id="patientCondition" name="condition" type="text" placeholder="e.g. Post-Op Recovery" required>
+            </div>
+            <div class="field">
+              <label class="form-label" for="patientStatus">Status</label>
+              <select id="patientStatus" name="status">
+                <option>Stable</option>
+                <option>Critical</option>
+                <option>Improving</option>
+                <option>Monitoring</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="form-label" for="patientWard">Ward</label>
+              <input id="patientWard" name="ward" type="text" placeholder="e.g. ICU 04" required>
+            </div>
+
+            <div class="modal-actions">
+              <button class="mini-button" type="button" data-close-modal="patientModal">Cancel</button>
+              <button class="action-button" type="submit">Add Patient //</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="profileModal" hidden>
+      <div class="modal-card">
+        <div class="modal-content">
+          <div class="modal-head">
+            <div>
+              <div class="eyebrow">Doctor Profile</div>
+              <h3 class="modal-title">Dr. Mark Johnson</h3>
+            </div>
+            <button class="close-button" type="button" data-close-modal="profileModal">X</button>
+          </div>
+
+          <div class="doctor-list">
+            <div class="note-row">
+              <div>
+                <strong class="doctor-name">Cardiologist</strong>
+                <p class="care-note">Internal Medicine // mark.johnson@hospital.com</p>
+              </div>
+              <span class="pill good">Active</span>
+            </div>
+            <div class="note-row">
+              <div>
+                <strong class="doctor-name">License</strong>
+                <p class="care-note">MD-2024-8834</p>
+              </div>
+              <span class="pill good">Valid</span>
+            </div>
+            <div class="note-row">
+              <div>
+                <strong class="doctor-name">Years of Practice</strong>
+                <p class="care-note">12 years across cardiology and acute response leadership.</p>
+              </div>
+              <span class="pill good">Senior</span>
+            </div>
+            <div class="note-row">
+              <div>
+                <strong class="doctor-name">Department</strong>
+                <p class="care-note">Internal Medicine with live oversight of triage escalations and ICU handoffs.</p>
+              </div>
+              <span class="pill warn">On Call</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="settingsModal" hidden>
+      <div class="modal-card">
+        <div class="modal-content">
+          <div class="modal-head">
+            <div>
+              <div class="eyebrow">Account Settings</div>
+              <h3 class="modal-title">Preferences</h3>
+            </div>
+            <button class="close-button" type="button" data-close-modal="settingsModal">X</button>
+          </div>
+
+          <div class="settings-list">
+            <div class="field">
+              <label class="form-label" for="displayName">Display Name</label>
+              <input id="displayName" type="text" value="Dr. Mark Johnson">
+            </div>
+            <div class="field">
+              <label class="form-label" for="emailAddress">Email</label>
+              <input id="emailAddress" type="email" value="mark.johnson@hospital.com">
+            </div>
+            <div class="note-row">
+              <div>
+                <strong class="doctor-name">Email Notifications</strong>
+                <p class="setting-note">Daily care summaries and billing exceptions.</p>
+              </div>
+              <span class="pill good">On</span>
+            </div>
+            <div class="note-row">
+              <div>
+                <strong class="doctor-name">SMS Alerts</strong>
+                <p class="setting-note">Critical alert escalations and urgent triage changes.</p>
+              </div>
+              <span class="pill good">On</span>
+            </div>
+            <div class="note-row">
+              <div>
+                <strong class="doctor-name">Push Notifications</strong>
+                <p class="setting-note">Immediate task updates inside the dashboard.</p>
+              </div>
+              <span class="pill warn">Partial</span>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button class="mini-button" type="button" data-close-modal="settingsModal">Cancel</button>
+            <button class="action-button" type="button" data-close-modal="settingsModal">Save //</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TWO_PI = Math.PI * 2;
+    const scene = document.getElementById("scene");
+    const canvas = document.getElementById("dotField");
+    const pointerGlow = document.getElementById("pointerGlow");
+    const ctx = canvas.getContext("2d", { alpha: true });
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const settings = {
+      dotRadius: 2.9,
+      dotSpacing: 14,
+      cursorRadius: 520,
+      cursorForce: 0.1,
+      bulgeOnly: true,
+      bulgeStrength: 58,
+      glowRadius: 160,
+      sparkle: true,
+      waveAmplitude: 0.55,
+      gradientFrom: "rgba(124, 186, 58, 0.28)",
+      gradientTo: "rgba(78, 122, 34, 0.1)"
+    };
+
+    const dots = [];
+    const mouse = { x: -9999, y: -9999, prevX: -9999, prevY: -9999, speed: 0 };
+    let rafId = null;
+    let resizeTimer = null;
+    let glowOpacity = 0;
+    let engagement = 0;
+    let frameCount = 0;
+    let width = 0;
+    let height = 0;
+
+    function resizeCanvas() {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const rect = scene.getBoundingClientRect();
+        width = rect.width;
+        height = rect.height;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        buildDots(width, height);
+      }, 80);
+    }
+
+    function buildDots(w, h) {
+      const step = settings.dotRadius + settings.dotSpacing;
+      const cols = Math.max(1, Math.floor(w / step));
+      const rows = Math.max(1, Math.floor(h / step));
+      const padX = (w % step) / 2;
+      const padY = (h % step) / 2;
+
+      dots.length = 0;
+
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const ax = padX + col * step + step / 2;
+          const ay = padY + row * step + step / 2;
+          dots.push({ ax, ay, sx: ax, sy: ay, vx: 0, vy: 0, x: ax, y: ay });
+        }
+      }
+    }
+
+    function updateMousePosition(clientX, clientY) {
+      const rect = scene.getBoundingClientRect();
+      mouse.x = clientX - rect.left;
+      mouse.y = clientY - rect.top;
+    }
+
+    function onPointerMove(event) {
+      updateMousePosition(event.clientX, event.clientY);
+    }
+
+    function onPointerLeave() {
+      mouse.x = -9999;
+      mouse.y = -9999;
+    }
+
+    function updateMouseSpeed() {
+      const dx = mouse.prevX - mouse.x;
+      const dy = mouse.prevY - mouse.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      mouse.speed += (dist - mouse.speed) * 0.5;
+      if (mouse.speed < 0.001) mouse.speed = 0;
+      mouse.prevX = mouse.x;
+      mouse.prevY = mouse.y;
+    }
+
+    const speedInterval = setInterval(updateMouseSpeed, 20);
+
+    function renderDotField() {
+      frameCount += 1;
+      const t = frameCount * 0.02;
+
+      const targetEngagement = Math.min(mouse.speed / 5, 1);
+      engagement += (targetEngagement - engagement) * 0.06;
+      if (engagement < 0.001) engagement = 0;
+
+      glowOpacity += (engagement - glowOpacity) * 0.08;
+      pointerGlow.style.opacity = glowOpacity.toFixed(3);
+      pointerGlow.style.setProperty("--glow-x", mouse.x + "px");
+      pointerGlow.style.setProperty("--glow-y", mouse.y + "px");
+
+      ctx.clearRect(0, 0, width, height);
+
+      const gradient = ctx.createLinearGradient(0, 0, width, height);
+      gradient.addColorStop(0, settings.gradientFrom);
+      gradient.addColorStop(1, settings.gradientTo);
+      ctx.fillStyle = gradient;
+
+      const cursorRadiusSquared = settings.cursorRadius * settings.cursorRadius;
+      const rad = settings.dotRadius / 2;
+      ctx.beginPath();
+
+      for (let i = 0; i < dots.length; i++) {
+        const dot = dots[i];
+        const dx = mouse.x - dot.ax;
+        const dy = mouse.y - dot.ay;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq < cursorRadiusSquared && engagement > 0.01) {
+          const dist = Math.sqrt(distSq) || 1;
+          if (settings.bulgeOnly) {
+            const influence = 1 - dist / settings.cursorRadius;
+            const push = influence * influence * settings.bulgeStrength * engagement;
+            const angle = Math.atan2(dy, dx);
+            dot.sx += (dot.ax - Math.cos(angle) * push - dot.sx) * 0.15;
+            dot.sy += (dot.ay - Math.sin(angle) * push - dot.sy) * 0.15;
+          } else {
+            const angle = Math.atan2(dy, dx);
+            const move = (500 / dist) * (mouse.speed * settings.cursorForce);
+            dot.vx += Math.cos(angle) * -move;
+            dot.vy += Math.sin(angle) * -move;
+          }
+        } else if (settings.bulgeOnly) {
+          dot.sx += (dot.ax - dot.sx) * 0.1;
+          dot.sy += (dot.ay - dot.sy) * 0.1;
+        }
+
+        if (!settings.bulgeOnly) {
+          dot.vx *= 0.9;
+          dot.vy *= 0.9;
+          dot.x = dot.ax + dot.vx;
+          dot.y = dot.ay + dot.vy;
+          dot.sx += (dot.x - dot.sx) * 0.1;
+          dot.sy += (dot.y - dot.sy) * 0.1;
+        }
+
+        let drawX = dot.sx;
+        let drawY = dot.sy;
+
+        if (settings.waveAmplitude > 0) {
+          drawY += Math.sin(dot.ax * 0.03 + t) * settings.waveAmplitude;
+          drawX += Math.cos(dot.ay * 0.03 + t * 0.7) * settings.waveAmplitude * 0.5;
+        }
+
+        if (settings.sparkle) {
+          const hash = ((i * 2654435761) ^ (frameCount >> 3)) >>> 0;
+          const size = (hash % 100) < 3 ? rad * 1.8 : rad;
+          ctx.moveTo(drawX + size, drawY);
+          ctx.arc(drawX, drawY, size, 0, TWO_PI);
+        } else {
+          ctx.moveTo(drawX + rad, drawY);
+          ctx.arc(drawX, drawY, rad, 0, TWO_PI);
+        }
+      }
+
+      ctx.fill();
+      rafId = requestAnimationFrame(renderDotField);
+    }
+
+    resizeCanvas();
+    renderDotField();
+
+    window.addEventListener("resize", resizeCanvas);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerleave", onPointerLeave);
+
+    const pageButtons = Array.from(document.querySelectorAll("[data-page-target]"));
+    const pages = Array.from(document.querySelectorAll(".page"));
+    const currentPageLabel = document.getElementById("currentPageLabel");
+    const notificationsToggle = document.getElementById("notificationsToggle");
+    const notificationPanel = document.getElementById("notificationPanel");
+    const notificationBadge = document.getElementById("notificationBadge");
+    const markAllRead = document.getElementById("markAllRead");
+    const searchInput = document.getElementById("searchInput");
+    const searchResults = document.getElementById("searchResults");
+    const patientModal = document.getElementById("patientModal");
+    const patientRows = document.getElementById("patientRows");
+    const patientForm = document.getElementById("patientForm");
+
+    const searchIndex = [
+      { label: "Patient: Sarah Mitchell", page: "Tables", meta: "Recovery A3" },
+      { label: "Patient: James Adams", page: "Tables", meta: "Oncology B1" },
+      { label: "Patient: Marcus Lee", page: "Tables", meta: "ICU 04" },
+      { label: "Invoice: CLM-20418", page: "Billing", meta: "Approved claim" },
+      { label: "Invoice: CLM-20431", page: "Billing", meta: "Denied claim" },
+      { label: "Treatment: Chemotherapy Cycle 3", page: "Dashboard", meta: "Treatment tile" },
+      { label: "Orders: Imaging Queue", page: "RTL", meta: "Radiology page" },
+      { label: "Note (ICU Bed 4)", page: "Tables", meta: "Clinical note" }
+    ];
+
+    function switchPage(name) {
+      pages.forEach((page) => {
+        page.classList.toggle("active", page.dataset.page === name);
+      });
+
+      pageButtons.forEach((button) => {
+        button.classList.toggle("active", button.dataset.pageTarget === name);
+      });
+
+      currentPageLabel.textContent = name;
+      notificationPanel.hidden = true;
+      searchResults.hidden = true;
+    }
+
+    pageButtons.forEach((button) => {
+      button.addEventListener("click", () => switchPage(button.dataset.pageTarget));
+    });
+
+    function openModal(id) {
+      const modal = document.getElementById(id);
+      if (modal) modal.hidden = false;
+    }
+
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      if (modal) modal.hidden = true;
+    }
+
+    document.querySelectorAll("[data-modal-target]").forEach((button) => {
+      button.addEventListener("click", () => openModal(button.dataset.modalTarget));
+    });
+
+    document.querySelectorAll("[data-close-modal]").forEach((button) => {
+      button.addEventListener("click", () => closeModal(button.dataset.closeModal));
+    });
+
+    document.getElementById("openPatientModal").addEventListener("click", () => openModal("patientModal"));
+
+    document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+      backdrop.addEventListener("click", (event) => {
+        if (event.target === backdrop) backdrop.hidden = true;
+      });
+    });
+
+    notificationsToggle.addEventListener("click", () => {
+      notificationPanel.hidden = !notificationPanel.hidden;
+      searchResults.hidden = true;
+    });
+
+    markAllRead.addEventListener("click", () => {
+      notificationBadge.textContent = "0";
+      notificationBadge.hidden = true;
+      Array.from(document.querySelectorAll(".notice-dot")).forEach((dot) => {
+        dot.style.opacity = "0.35";
+      });
+    });
+
+    function renderSearchResults(query) {
+      const value = query.trim().toLowerCase();
+      if (!value) {
+        searchResults.hidden = true;
+        searchResults.innerHTML = "";
+        return;
+      }
+
+      const matches = searchIndex.filter((item) => item.label.toLowerCase().includes(value)).slice(0, 6);
+      if (!matches.length) {
+        searchResults.innerHTML = "<div class=\"search-result\"><strong>No matches</strong><small>Try patient, invoice, or treatment keywords.</small></div>";
+        searchResults.hidden = false;
+        return;
+      }
+
+      searchResults.innerHTML = matches.map((item) => `
+        <button class="search-result" type="button" data-search-page="${item.page}">
+          <strong>${item.label}</strong>
+          <small>${item.meta}</small>
+        </button>
+      `).join("");
+      searchResults.hidden = false;
+    }
+
+    searchInput.addEventListener("input", (event) => {
+      notificationPanel.hidden = true;
+      renderSearchResults(event.target.value);
+    });
+
+    searchInput.addEventListener("focus", (event) => {
+      if (event.target.value.trim()) renderSearchResults(event.target.value);
+    });
+
+    searchResults.addEventListener("click", (event) => {
+      const target = event.target.closest("[data-search-page]");
+      if (!target) return;
+      switchPage(target.dataset.searchPage);
+      searchInput.value = "";
+      searchResults.hidden = true;
+    });
+
+    patientForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const formData = new FormData(patientForm);
+      const name = formData.get("name");
+      const age = formData.get("age");
+      const condition = formData.get("condition");
+      const status = formData.get("status");
+      const ward = formData.get("ward");
+
+      const statusClass = status === "Critical" ? "bad" : (status === "Monitoring" ? "warn" : "good");
+      const row = document.createElement("tr");
+      row.innerHTML = `
+        <td><strong>${name}</strong><span class="table-note">Patient: manually added through the dashboard intake form.</span></td>
+        <td>${age}</td>
+        <td>${condition}</td>
+        <td><span class="pill ${statusClass}">${status}</span></td>
+        <td>${ward}</td>
+      `;
+      patientRows.prepend(row);
+
+      searchIndex.unshift({
+        label: `Patient: ${name}`,
+        page: "Tables",
+        meta: ward
+      });
+
+      patientForm.reset();
+      patientModal.hidden = true;
+      switchPage("Tables");
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!notificationPanel.hidden && !notificationPanel.contains(event.target) && !notificationsToggle.contains(event.target)) {
+        notificationPanel.hidden = true;
+      }
+
+      if (!searchResults.hidden && !searchResults.contains(event.target) && !searchInput.contains(event.target)) {
+        searchResults.hidden = true;
+      }
+    });
+  </script>
+</body>
+</html>
